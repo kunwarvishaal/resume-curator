@@ -1567,6 +1567,26 @@ summary:focus-visible {
   white-space: pre-wrap;
 }
 
+.letter-editor {
+  display: block;
+  width: 100%;
+  min-height: 560px;
+  margin: 0;
+  padding: 26px 30px;
+  color: #1d2a23;
+  background: #fbfcfa;
+  border: 0;
+  resize: vertical;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.letter-editor:focus-visible {
+  outline: 2px solid #5f8f77;
+  outline-offset: -2px;
+}
+
 .export-bar {
   justify-content: space-between;
   gap: 18px;
