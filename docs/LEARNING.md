@@ -6,6 +6,43 @@ covers, see `docs/CHECKLIST.md`) and **how** it works.
 
 ---
 
+## Lesson 8 — A cover letter that never makes things up (29 Nov 2026)
+
+**Checklist:** Cover letter (truthfulness), Writing quality. **Files:** `lib/cover-letter.ts`,
+`lib/client/file-tools.ts`, `app/page.tsx`.
+
+A cover letter is the easiest place to exaggerate. So the rule here is strict: every fact in
+the letter is copied from the resume. The job description (JD) only decides *which* facts to show.
+
+**`guessTitleFromJd(jd)`** takes the first non-empty line of the JD, if it is 80 characters or
+shorter, as the job title. "Senior Product Manager — B2B SaaS" becomes the title; a long first
+paragraph is ignored. (It used to live in `page.tsx`; it moved here so both can use it.)
+
+**`buildCoverLetter(resume, jd)`** builds the letter in plain text.
+1. Role: the guessed title with any " — ..." tail cut off, or "this role" if there is none.
+2. Matched keywords: reuses `analyzeAts()` (the same scorer the ATS panel uses), so the letter
+   and the score agree on what "matches".
+3. Bullets: every resume bullet gets a score = 2 per matched keyword it mentions, +1 if it has a
+   number. Highest three win; a tie keeps resume order. Example: "Ran A/B testing on pricing
+   pages" beats "Ordered new chairs" even though it comes later.
+4. Skills: only skills the resume lists *and* the JD mentions. "Kubernetes" in the JD but not
+   the resume never appears.
+5. Small helpers: `listOf` writes "a, b and c"; `midSentence` lowercases "Product strategy" inside a
+   sentence but leaves "B2B SaaS" alone; `sentence` adds a full stop if one is missing.
+6. Empty parts are dropped, so a near-empty resume still gives a sensible letter with "[Your name]".
+
+**`downloadCoverLetter(text, name, format)`** (in `file-tools.ts`) saves the letter as `.txt`, or as
+`.docx` with one paragraph per line, named `{name}-cover-letter`.
+
+**In the page:** a third tab, "Cover letter". The text box holds `editedLetter`; while it is
+`null` the letter rebuilds itself whenever the resume or JD changes (`useMemo`, which reruns a
+calculation only when its inputs change). Once you type, your edits win; "Rebuild" throws them away.
+
+**How the tests guard the rule:** one test collects every number in the letter and checks each
+appears in the resume; another adds "Kubernetes and Rust" to the JD and checks neither shows up.
+
+---
+
 ## Lesson 7 — Spotting text that sounds machine-written (28 Nov 2026)
 
 **Checklist:** Writing quality (AI-sounding text). **Files:** `lib/ai-tells.ts`, `lib/resume-engine.ts`, `app/page.tsx`.

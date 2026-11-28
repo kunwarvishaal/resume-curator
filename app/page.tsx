@@ -15,6 +15,7 @@ import {
   Link2,
   LoaderCircle,
   LockKeyhole,
+  Mail,
   PencilLine,
   RotateCcw,
   ShieldCheck,
@@ -46,7 +47,9 @@ import {
   type ResumeDocument,
   type Suggestion,
 } from "../lib/resume-engine";
+import { buildCoverLetter, guessTitleFromJd } from "../lib/cover-letter";
 import {
+  downloadCoverLetter,
   downloadDocx,
   downloadLatex,
   downloadPdf,
@@ -54,7 +57,7 @@ import {
 } from "../lib/client/file-tools";
 import { OceanResumeVisual } from "./components/ocean-resume-visual";
 
-type ViewMode = "resume" | "latex";
+type ViewMode = "resume" | "latex" | "letter";
 type JdMode = "paste" | "url";
 type Toast = { message: string; kind: "success" | "error" };
 type CareerSnapshot = {
@@ -70,12 +73,6 @@ type CareerSnapshot = {
   attribution: string;
 };
 type CareerResult = { query: string; match: CareerSnapshot | null };
-
-/** First short line of a pasted job description, used as a job-title guess. */
-function guessTitleFromJd(jd: string) {
-  const firstLine = jd.split("\n").map((line) => line.trim()).find(Boolean) ?? "";
-  return firstLine.length <= 80 ? firstLine : "";
-}
 
 const scoreLabels = [
   ["Job alignment", "alignment", 35],
@@ -125,6 +122,10 @@ export default function Home() {
   const roundedScore = Math.round(score.overall);
   const aiWritingNote = score.warnings.find((warning) => warning.includes("AI-written"));
   const latex = useMemo(() => buildLatex(resume), [resume]);
+  // null = follow the resume and job description; text = the user's own edits.
+  const [editedLetter, setEditedLetter] = useState<string | null>(null);
+  const autoLetter = useMemo(() => buildCoverLetter(resume, jd), [resume, jd]);
+  const coverLetter = editedLetter ?? autoLetter;
 
   useEffect(
     () => () => {
@@ -349,6 +350,20 @@ export default function Home() {
     showToast("LaTeX copied to your clipboard.");
   };
 
+  const copyLetter = async () => {
+    await navigator.clipboard.writeText(coverLetter);
+    showToast("Cover letter copied to your clipboard.");
+  };
+
+  const exportLetter = async (format: "txt" | "docx") => {
+    try {
+      await downloadCoverLetter(coverLetter, resume.name, format);
+      showToast(`Cover letter ${format.toUpperCase()} created.`);
+    } catch (error) {
+      showToast(safeMessage(error), "error");
+    }
+  };
+
   const exportFile = async (format: "tex" | "docx" | "pdf") => {
     try {
       if (format === "tex") downloadLatex(resume);
@@ -536,13 +551,21 @@ export default function Home() {
               <div className="segmented" role="group" aria-label="Output view">
                 <button className={viewMode === "resume" ? "is-selected" : ""} onClick={() => setViewMode("resume")}><FileText size={14} /> Resume</button>
                 <button className={viewMode === "latex" ? "is-selected" : ""} onClick={() => setViewMode("latex")}><Code2 size={14} /> LaTeX</button>
+                <button className={viewMode === "letter" ? "is-selected" : ""} onClick={() => setViewMode("letter")}><Mail size={14} /> Cover letter</button>
               </div>
               {viewMode === "resume" ? (
                 <button className={`edit-button ${isEditing ? "is-active" : ""}`} onClick={() => setIsEditing((value) => !value)}>
                   {isEditing ? <Check size={15} /> : <PencilLine size={15} />}{isEditing ? "Done" : "Edit"}
                 </button>
-              ) : (
+              ) : viewMode === "latex" ? (
                 <button className="edit-button" onClick={copyLatex}><Clipboard size={15} /> Copy</button>
+              ) : (
+                <>
+                  {editedLetter !== null && (
+                    <button className="edit-button" onClick={() => setEditedLetter(null)} title="Throw away your edits and rebuild from the resume"><RotateCcw size={15} /> Rebuild</button>
+                  )}
+                  <button className="edit-button" onClick={() => void copyLetter()}><Clipboard size={15} /> Copy</button>
+                </>
               )}
             </div>
           </div>
@@ -613,6 +636,16 @@ export default function Home() {
                   </ResumeSection>
                 ))}
               </article>
+            ) : viewMode === "letter" ? (
+              <div className="code-paper">
+                <div className="code-header"><span><Mail size={15} /> Cover letter</span><small>Built only from your resume · edit freely</small></div>
+                <textarea
+                  className="letter-editor"
+                  value={coverLetter}
+                  onChange={(e) => setEditedLetter(e.target.value)}
+                  aria-label="Cover letter"
+                />
+              </div>
             ) : (
               <div className="code-paper">
                 <div className="code-header"><span><Code2 size={15} /> ATS-safe LaTeX source</span><small>Escaped · single column · editable after download</small></div>
@@ -621,6 +654,15 @@ export default function Home() {
             )}
           </div>
 
+          {viewMode === "letter" ? (
+          <div className="export-bar">
+            <div><Download size={17} /><span><strong>Export cover letter</strong><small>Plain text or Word</small></span></div>
+            <div className="export-actions">
+              <button onClick={() => void exportLetter("txt")}><FileText size={14} /> .TXT</button>
+              <button className="export-primary" onClick={() => void exportLetter("docx")}><Download size={14} /> .DOCX</button>
+            </div>
+          </div>
+          ) : (
           <div className="export-bar">
             <div><Download size={17} /><span><strong>Export curated resume</strong><small>One factual source, three formats</small></span></div>
             <div className="export-actions">
@@ -629,6 +671,7 @@ export default function Home() {
               <button className="export-primary" onClick={() => void exportFile("pdf")}><Download size={14} /> PDF</button>
             </div>
           </div>
+          )}
         </section>
 
         <aside className="insights-rail">

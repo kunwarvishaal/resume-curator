@@ -329,6 +329,20 @@ export function downloadLatex(resume: ResumeDocument): void {
   triggerDownload(new Blob([latex], { type: "application/x-tex;charset=utf-8" }), filename);
 }
 
+export async function downloadCoverLetter(text: string, name: string, format: "txt" | "docx"): Promise<void> {
+  const filename = `${sanitizedResumeStem(name).replace(/-resume$/, "")}-cover-letter.${format}`;
+  if (format === "txt") {
+    triggerDownload(new Blob([text], { type: "text/plain;charset=utf-8" }), filename);
+    return;
+  }
+  const { Document, Packer, Paragraph } = await import("docx");
+  const children = text
+    .split("\n")
+    .map((line) => new Paragraph({ text: cleanDocumentText(line), spacing: { after: line.trim() ? 0 : 120 } }));
+  const doc = new Document({ creator: "Resume Curator", title: "Cover letter", sections: [{ children }] });
+  triggerDownload(await Packer.toBlob(doc), filename);
+}
+
 export async function downloadDocx(resume: ResumeDocument): Promise<void> {
   const { AlignmentType, Document, HeadingLevel, Packer, Paragraph, TextRun } =
     await import("docx");
