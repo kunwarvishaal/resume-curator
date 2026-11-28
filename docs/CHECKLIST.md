@@ -2,7 +2,7 @@
 
 Every item from `~/.claude/engineering-checklist.md`, accounted for.
 Status: **Done** · **Partial** · **To do** · **N/A** (doesn't apply yet, with the reason).
-Last reviewed: 29 Nov 2026 (added the cover letter; earlier: Next.js 16, AI-writing check).
+Last reviewed: 29 Nov 2026 (added the cover letter; removed the duplicate Vercel project; earlier: Next.js 16, AI-writing check).
 
 What the app is: a Next.js app on Vercel. CVs are parsed **in the browser**; the server
 has four API routes (`/api/curate`, `/api/jd/extract`, `/api/career`, `/api/login`) plus `/api/health`,
@@ -21,7 +21,7 @@ no database, and one secret (`OPENAI_API_KEY`) used only on the server.
 | Reverse proxies | Done | Vercel terminates TLS and proxies to the functions. |
 | API gateways | N/A | Internal routes only; `proxy.ts` (Next.js 16's name for middleware) does auth for all of them. |
 | Docker | N/A | Vercel builds from source; no container needed. |
-| CI/CD | Done | `.github/workflows/ci.yml` (lint via the ESLint CLI and `eslint.config.mjs`, typecheck, test, build, audit) + Vercel auto-deploy. Runs on every push to `main` and every PR. |
+| CI/CD | Done | `.github/workflows/ci.yml` (lint via the ESLint CLI and `eslint.config.mjs`, typecheck, test, build, audit) + Vercel auto-deploy. Runs on every push to `main` and every PR. Production is one Vercel project, `resume-curator-app` (resume-curator-app.vercel.app); a duplicate project `resume-curator` that built every push but was never configured was disconnected from GitHub and deleted on 29 Nov 2026. |
 | Message queues | N/A | No slow background work. |
 | HTTPS / TLS | Done | Vercel TLS + HSTS + `upgrade-insecure-requests` (`next.config.ts`). |
 | Horizontal vs vertical scaling | N/A | Serverless scales horizontally automatically. |
