@@ -1,0 +1,66 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { POST } from "../app/api/curate/route";
+
+const resume = {
+  name: "Asha Rao",
+  headline: "software engineer",
+  email: "asha@example.com",
+  phone: "",
+  location: "Pune",
+  links: [],
+  summary: "engineer who build web apps",
+  skills: ["TypeScript", "React"],
+  experience: [{ id: "e1", company: "Acme", role: "Engineer", location: "Pune", period: "2022-2026", bullets: ["worked on the checkout page"] }],
+  education: [],
+};
+const jd = "We are hiring a software engineer with TypeScript, React and Node.js experience to build fast checkout pages.";
+
+function geminiReply(suggestions: unknown[]) {
+  return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ suggestions }) } }] }), { status: 200 });
+}
+
+function curate(ip: string) {
+  return POST(
+    new Request("https://app.example/api/curate", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": ip },
+      body: JSON.stringify({ resume, jd, mode: "curate" }),
+    }),
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe("POST /api/curate with Gemini", () => {
+  it("falls back to local suggestions when Gemini keeps none", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    const fetchMock = vi.fn(async () => geminiReply([]));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const body = await (await curate("203.0.113.10")).json();
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(body.provider).toBe("local");
+    expect(body.note).toMatch(/no safe edits/);
+  });
+
+  it("returns Gemini suggestions when at least one is valid", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        geminiReply([
+          { type: "Grammar", before: "engineer who build web apps", after: "Engineer who builds web apps", rationale: "Verb agreement", target: "summary" },
+        ]),
+      ),
+    );
+
+    const body = await (await curate("203.0.113.11")).json();
+
+    expect(body.provider).toBe("gemini");
+    expect(body.suggestions.length).toBeGreaterThan(0);
+  });
+});

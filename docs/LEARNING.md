@@ -6,6 +6,30 @@ covers, see `docs/CHECKLIST.md`) and **how** it works.
 
 ---
 
+## Lesson 10 — Never show an empty answer (29 Nov 2026)
+
+**Checklist:** Debugging, Automated testing. **Files:** `app/api/curate/route.ts`,
+`tests/curate-fallback.test.ts`.
+
+**Why:** after the switch, Gemini answered but proposed 0 or 1 edits, and the safety check
+(*the code that throws out any edit that invents facts*) rejected that one. The page said "AI"
+and showed nothing.
+
+**How it works now:**
+1. Gemini replies and the safety check runs, as before.
+2. If at least one edit survives, the app shows Gemini's edits labelled "AI".
+3. If none survive, the app shows its own local suggestions with the note "The AI review found
+   no safe edits", so you always get something useful.
+
+**`localResponse(resume, jd, note)`** is a small helper that builds the local answer. It is
+used for both cases: Gemini unavailable and Gemini empty. One place to change instead of two.
+
+**The test** fakes Gemini with `vi.stubGlobal("fetch", ...)`. That swaps the real internet call
+for a pretend one that returns an empty list, so the test runs offline, costs nothing and
+checks that the app falls back.
+
+---
+
 ## Lesson 9 — Swapping a paid AI for a free one (29 Nov 2026)
 
 **Checklist:** Cost monitoring, Secrets management, Data privacy. **Files:** `lib/server/gemini.ts`,

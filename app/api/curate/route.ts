@@ -409,7 +409,11 @@ export async function POST(request: Request) {
         proposed: aiReview.proposed,
         accepted: aiReview.suggestions.length,
       });
-      return json({ suggestions: aiReview.suggestions, provider: "gemini" });
+      // An empty list (Gemini proposed nothing safe) falls through to local suggestions; accepted:0 above counts how often.
+      if (aiReview.suggestions.length > 0) {
+        return json({ suggestions: aiReview.suggestions, provider: "gemini" });
+      }
+      return localResponse(resume, jd, "The AI review found no safe edits, so the private smart analysis was used.");
     }
     // Error level on purpose: users still get local suggestions, so without this
     // line a broken key, a used-up free quota or a Gemini outage would go completely unnoticed.
@@ -422,11 +426,15 @@ export async function POST(request: Request) {
     });
   }
 
-  return json({
-    suggestions: createLocalSuggestions(resume, jd).slice(0, MAX_SUGGESTIONS),
-    provider: "local",
-    note: apiKey
+  return localResponse(
+    resume,
+    jd,
+    apiKey
       ? "The AI review was unavailable, so the private smart analysis was used."
       : "Private smart analysis complete. Add GEMINI_API_KEY to enable the optional AI review.",
-  });
+  );
+}
+
+function localResponse(resume: ResumeDocument, jd: string, note: string) {
+  return json({ suggestions: createLocalSuggestions(resume, jd).slice(0, MAX_SUGGESTIONS), provider: "local", note });
 }
