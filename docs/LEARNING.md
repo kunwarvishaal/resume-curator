@@ -6,6 +6,37 @@ covers, see `docs/CHECKLIST.md`) and **how** it works.
 
 ---
 
+## Lesson 14 — Reading a PDF CV without breaking jobs apart (29 Nov 2026)
+
+**The bug.** A real CV came out as 20 jobs with 13 bullets. A PDF has no "this is a job"
+tags: we only get lines of text. This CV used "•" before each job title, "–" before each
+bullet, and long bullets wrapped onto a second line with no marker. The parser saw every
+wrapped line as a new job header.
+
+**What changed in `lib/resume-engine.ts` (checklist: Input validation):**
+
+- `BULLET_PATTERN` now also accepts "–" and "—" (en and em dash) as bullet marks.
+- `isWrappedBulletLine(previous, line)` asks "is this line the rest of the bullet above?"
+  Yes if it starts lowercase, or the line above ends in "-", "," or a small word like
+  "and". No if the line holds a date range (that is a job header).
+  Example: `...with shipowners and` + `maritime stakeholders.` → wrapped.
+- `joinWrappedLine(previous, line)` glues them. A hyphen after a short piece ("com-" +
+  "pliance") was a word split by the PDF, so it is removed → "compliance". A hyphen after
+  a longer word ("AI-" + "powered") is real, so it stays → "AI-powered".
+  This is a guess by length, marked `shortcut:` in the code.
+- `splitRoleLocation(part)` splits "General Manager Bengaluru, India" into role
+  "General Manager" and location "Bengaluru, India". It only accepts the split if the
+  role ends with a known job word (manager, officer, captain...).
+- `parseExperience` treats a short "•" line as a job title when the next line has dates.
+- "Key Achievements" is now filed under Awards, and its wrapped lines are joined too.
+
+**How we know it works.** `tests/resume-parse-pdf.test.ts` uses a made-up resume in the
+same layout (no real data in the repo) and checks 2 jobs, the right role, location,
+company and dates, and the joined bullets. On the real CV (checked locally, not
+committed): 5 jobs and 34 bullets instead of 20 and 13.
+
+---
+
 ## Lesson 13 — Telling the AI what "allowed" looks like (29 Nov 2026)
 
 **Checklist:** Writing quality. **Files:** `app/api/curate/route.ts`.

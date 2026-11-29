@@ -103,7 +103,7 @@ no database, and one secret (`GEMINI_API_KEY`) used only on the server.
 ## Security
 | Item | Status | Where / notes |
 | --- | --- | --- |
-| Input validation | Done | zod `.strict()` schemas with max lengths everywhere. |
+| Input validation | Done | zod `.strict()` schemas with max lengths everywhere. Uploaded CV text is parsed defensively in `lib/resume-engine.ts`: PDF layouts with "•" job titles, "–" bullets and wrapped lines no longer split one job into many (`tests/resume-parse-pdf.test.ts`, 29 Nov). |
 | HTTP status codes | Done | 400, 401, 408, 413, 415, 422, 429, 500, 503 used correctly. |
 | SQL injection | N/A | No database. |
 | XSS | Done | React escapes all text; no `dangerouslySetInnerHTML`; CSP blocks outside scripts. |
