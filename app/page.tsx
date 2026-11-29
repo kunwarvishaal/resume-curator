@@ -273,7 +273,7 @@ export default function Home() {
       });
       const data = (await response.json().catch(() => ({}))) as {
         suggestions?: Suggestion[];
-        provider?: "openai" | "local";
+        provider?: "gemini" | "local";
         note?: string;
         error?: string;
       };
@@ -281,9 +281,9 @@ export default function Home() {
         throw new Error(data.error || "The online curation pass could not finish.");
       }
       setSuggestions(data.suggestions);
-      setProvider(data.provider === "openai" ? "AI" : "Smart analysis");
+      setProvider(data.provider === "gemini" ? "AI" : "Smart analysis");
       showToast(
-        data.provider === "openai"
+        data.provider === "gemini"
           ? "AI review complete. Your facts were kept intact."
           : data.note || "Resume analysis refreshed.",
       );

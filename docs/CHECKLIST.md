@@ -6,7 +6,7 @@ Last reviewed: 29 Nov 2026 (added the cover letter; removed the duplicate Vercel
 
 What the app is: a Next.js app on Vercel. CVs are parsed **in the browser**; the server
 has four API routes (`/api/curate`, `/api/jd/extract`, `/api/career`, `/api/login`) plus `/api/health`,
-no database, and one secret (`OPENAI_API_KEY`) used only on the server.
+no database, and one secret (`GEMINI_API_KEY`) used only on the server.
 
 ## Infrastructure
 | Item | Status | Where / notes |
@@ -14,7 +14,7 @@ no database, and one secret (`OPENAI_API_KEY`) used only on the server.
 | Load balancing | N/A | Vercel runs serverless functions and spreads requests itself. |
 | Rate limiting | Partial | `lib/server/api-security.ts` `takeRateLimit` on every API route. In-memory per instance, so not a hard global limit. Upgrade: Vercel KV / Upstash counter. |
 | Environment variables | Done | `.env.example` documents all; read via `process.env` on the server only. |
-| Secrets management | Done | `OPENAI_API_KEY` never reaches the browser; `.env*` git-ignored; logs never include secrets. |
+| Secrets management | Done | `GEMINI_API_KEY` never reaches the browser; `.env*` git-ignored; logs never include secrets. |
 | Backups | N/A | No stored user data. Code is in git + GitHub. |
 | Caching | Partial | Pages prerendered and served from Vercel's CDN; API responses are `no-store` on purpose (personal data). Career lookups cached in memory for 24 h, max 200 titles (`lib/server/career-data.ts`); per instance, not shared. |
 | CDNs | Done | Vercel edge network serves static assets. |
@@ -36,7 +36,7 @@ no database, and one secret (`OPENAI_API_KEY`) used only on the server.
 | Item | Status | Where / notes |
 | --- | --- | --- |
 | Error handling | Done | `ApiRequestError` with real status codes; unexpected errors logged and returned as 500. |
-| Timeouts | Done | OpenAI 25 s total, job page 12 s, DNS 4 s, career data 8 s total. |
+| Timeouts | Done | Gemini 25 s total, job page 12 s, DNS 4 s, career data 8 s total. |
 | Exponential backoff | Done | `lib/server/retry.ts` `fetchWithRetry` (429/5xx, 3 attempts, jitter, Retry-After); career data uses 2 attempts. |
 | Idempotency | Done | All routes are free of side effects; repeating a request changes nothing. |
 | Circuit breakers | Partial | Falls back to local analysis per request. Career snapshot is optional: if TryHired is down the panel shows a message and nothing else breaks. No "stop calling for 60 s" state. |
@@ -47,7 +47,7 @@ no database, and one secret (`OPENAI_API_KEY`) used only on the server.
 | Background jobs | N/A | None needed. |
 | Cron jobs | N/A | None. |
 | Webhooks | N/A | None received. |
-| Feature flags | N/A | `OPENAI_API_KEY` presence acts as the only switch. |
+| Feature flags | N/A | `GEMINI_API_KEY` presence acts as the only switch. |
 
 ## Data
 | Item | Status | Where / notes |
@@ -69,7 +69,7 @@ no database, and one secret (`OPENAI_API_KEY`) used only on the server.
 | Error tracking | Partial | Errors are logged; no grouping tool like Sentry yet. |
 | Uptime monitoring | To do | Point a free uptime monitor at `/api/health`. |
 | Profiling | N/A | No performance problem to investigate. |
-| Cost monitoring | To do | Set a monthly budget and alert in the OpenAI dashboard; add token counts to `curate.ai_ok` logs. |
+| Cost monitoring | Done | ₹0: Gemini free tier only. `lib/server/gemini.ts` pins free models and `tests/gemini.test.ts` fails if a paid model slips in. Key lives in a Google project with no billing linked, so usage past the quota is refused (429 → local fallback), never billed. |
 | Performance budgets | Partial | Build prints first-load JS (126 kB); no enforced limit yet. |
 
 ## Process
@@ -95,7 +95,7 @@ no database, and one secret (`OPENAI_API_KEY`) used only on the server.
 | Session management | Done | Signed `v1.<expiry>.<hmac>` cookie, 7 days (`lib/server/auth.ts`). |
 | Two-factor authentication / SSO / passkeys / magic links / password reset | N/A | Shared-password personal tool with no user accounts. Revisit if real accounts are added. |
 | Role-based access control / Row-level security | N/A | No roles, no stored rows. |
-| API keys | Done | OpenAI key is server-only. |
+| API keys | Done | Gemini key is server-only. |
 | Token expiration and refresh | Done | Expiry is inside the signed token; users log in again after 7 days (no refresh tokens needed). |
 | Account lockout | Partial | 8 login attempts/minute per IP; no lockout after N failures. |
 | Brute-force protection | Partial | Same rate limit + constant-time compare; per-instance only. |
@@ -117,14 +117,14 @@ no database, and one secret (`OPENAI_API_KEY`) used only on the server.
 | Command injection | N/A | No shell commands. |
 | File upload security | Done | Files are parsed in the browser (10 MB cap) and never uploaded to the server. |
 | Dependency vulnerabilities | Done | Lockfile, `npm run audit:prod` in CI, Dependabot weekly. On Next.js 16 since 28 Nov, so the old postcss pin is gone (Next's own postcss 8.5.23 audits clean). `npm audit` on 28 Nov: 0 vulnerabilities (production and dev). |
-| Principle of least privilege | Partial | CI token is read-only. To do: use a project-scoped OpenAI key limited to the Responses API. |
+| Principle of least privilege | Partial | CI token is read-only. Gemini key sits in its own Google project with only the Generative Language API. |
 | Content Security Policy | Partial | Strict except `script-src 'unsafe-inline'` (needed by Next without nonces). Career data is fetched server-side, so `connect-src 'self'` is unchanged. |
 | Security headers | Done | `next.config.ts`. |
 | Cookie flags | Done | `HttpOnly; Secure; SameSite=Lax`. |
-| Secret rotation | Done | `SESSION_SECRET` signs everyone out; OpenAI key replaceable in Vercel without code changes. |
+| Secret rotation | Done | `SESSION_SECRET` signs everyone out; Gemini key replaceable in Vercel without code changes. |
 | Audit logs | Partial | `login.ok` / `login.failed` events; no long-term retention. |
 | Encryption at rest | N/A | Nothing stored. |
-| Encryption in transit | Done | HTTPS everywhere; OpenAI called over HTTPS. |
+| Encryption in transit | Done | HTTPS everywhere; Gemini called over HTTPS. |
 | Hashing vs encryption | Done | Sessions use HMAC (one-way signature); nothing is encrypted that should be hashed. |
 | Salting | N/A | No stored password hashes (password lives only in an env var). |
 | Penetration testing | Partial | Attack-style unit tests for SSRF, redirects, tampered sessions. No full pen test. |
@@ -136,7 +136,7 @@ no database, and one secret (`OPENAI_API_KEY`) used only on the server.
 | Mobile responsiveness | To do | Not yet checked at phone width. |
 | Writing quality (AI-sounding text) | Done | `lib/ai-tells.ts` flags words, phrases and spaced em dashes from Wikipedia's "Signs of AI writing" (checked 28 Nov 2026). Each one costs 0.5 language points (max 1.5), a note appears under the keywords panel, and the AI-review prompt is told to avoid them. Flags only, never rewrites (`tests/ai-tells.test.ts`, 8 tests). |
 | Cover letter (truthfulness) | Done | `lib/cover-letter.ts` `buildCoverLetter` uses only resume facts; the job description only picks which bullets and skills appear. Built in the browser, nothing sent anywhere. Tests prove no new numbers, no JD-only skills, no AI tells (`tests/cover-letter.test.ts`, 9 tests). Export as .txt or .docx. Not done on purpose: AI-written letters and PDF export. |
-| Data privacy | Partial | CVs parsed locally, OpenAI called with `store:false`, logs exclude content. Career lookup sends only a cleaned job title to TryHired (never the CV or JD), says so in the panel, and logs only matched yes/no. To do: a short privacy note for the whole app. |
+| Data privacy | Partial | CVs parsed locally, logs exclude content. Gemini free tier may use prompts to improve Google products (README Privacy says so). Career lookup sends only a cleaned job title to TryHired (never the CV or JD), says so in the panel, and logs only matched yes/no. To do: a short privacy note for the whole app. |
 
 ## Tool: Charted Waters CV formatter (`tools/cv-format/`)
 A local Python command, not part of the web app or its deployment. It reads one candidate

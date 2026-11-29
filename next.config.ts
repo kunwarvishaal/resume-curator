@@ -4,7 +4,7 @@ const isDev = process.env.NODE_ENV !== "production";
 
 // Everything the app needs is served from its own origin: fonts are self-hosted
 // by next/font, PDF.js runs in-process (no CDN worker), and the browser only
-// calls this app's own /api routes. OpenAI is called from the server, not here.
+// calls this app's own /api routes. Gemini is called from the server, not here.
 //
 // script-src keeps 'unsafe-inline' because Next.js injects inline bootstrap
 // scripts; removing it needs per-request nonces. 'unsafe-eval' is dev-only
