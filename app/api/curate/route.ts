@@ -278,24 +278,35 @@ function preservesFactualTerms(
   return true;
 }
 
+/** Why an edit was rejected, as a short code that is safe to log (never the text). */
+function rejectReason(
+  resume: ResumeDocument,
+  candidate: z.infer<typeof suggestionSchema>,
+  seen: Set<string>,
+): string | null {
+  const currentValue = targetValue(resume, candidate.target);
+  if (currentValue === null) return "not_found";
+  if (currentValue !== candidate.before) return "before_mismatch";
+  if (candidate.after.trim() === candidate.before.trim()) return "no_change";
+  if (candidate.after.length > Math.max(candidate.before.length * 2 + 100, 500)) return "too_long";
+  if (!preservesClaims(candidate.before, candidate.after)) return "new_number";
+  if (!preservesFactualTerms(resume, candidate)) return "new_word";
+  if (seen.has(candidate.target)) return "duplicate";
+  return null;
+}
+
 function validateSuggestions(
   resume: ResumeDocument,
   candidates: z.infer<typeof suggestionSchema>[],
-): Suggestion[] {
+): { accepted: Suggestion[]; rejected: Record<string, number> } {
   const seen = new Set<string>();
   const accepted: Suggestion[] = [];
+  const rejected: Record<string, number> = {};
 
   for (const candidate of candidates) {
-    const currentValue = targetValue(resume, candidate.target);
-    if (
-      currentValue === null ||
-      currentValue !== candidate.before ||
-      candidate.after.trim() === candidate.before.trim() ||
-      candidate.after.length > Math.max(candidate.before.length * 2 + 100, 500) ||
-      !preservesClaims(candidate.before, candidate.after) ||
-      !preservesFactualTerms(resume, candidate) ||
-      seen.has(candidate.target)
-    ) {
+    const reason = rejectReason(resume, candidate, seen);
+    if (reason) {
+      rejected[reason] = (rejected[reason] ?? 0) + 1;
       continue;
     }
     seen.add(candidate.target);
@@ -305,11 +316,18 @@ function validateSuggestions(
     });
   }
 
-  return accepted.slice(0, MAX_SUGGESTIONS);
+  return { accepted: accepted.slice(0, MAX_SUGGESTIONS), rejected };
 }
 
 type AiResult =
-  | { ok: true; suggestions: Suggestion[]; proposed: number; attempts: number; reply: ReturnType<typeof describeChatReply> }
+  | {
+      ok: true;
+      suggestions: Suggestion[];
+      proposed: number;
+      rejected: Record<string, number>;
+      attempts: number;
+      reply: ReturnType<typeof describeChatReply>;
+    }
   | { ok: false; reason: string; status?: number; attempts: number; detail?: string };
 
 async function getAiSuggestions(resume: ResumeDocument, jd: string, apiKey: string): Promise<AiResult> {
@@ -367,9 +385,11 @@ async function getAiSuggestions(resume: ResumeDocument, jd: string, apiKey: stri
     if (!outputText) return { ok: false, reason: "empty_output", attempts };
     const parsed = modelOutputSchema.safeParse(JSON.parse(outputText));
     if (!parsed.success) return { ok: false, reason: "schema_mismatch", attempts };
+    const checked = validateSuggestions(resume, parsed.data.suggestions);
     return {
       ok: true,
-      suggestions: validateSuggestions(resume, parsed.data.suggestions),
+      suggestions: checked.accepted,
+      rejected: checked.rejected,
       proposed: parsed.data.suggestions.length,
       attempts,
       reply: describeChatReply(payload),
@@ -416,6 +436,11 @@ export async function POST(request: Request) {
         attempts: aiReview.attempts,
         proposed: aiReview.proposed,
         accepted: aiReview.suggestions.length,
+        ...Object.fromEntries(Object.entries(aiReview.rejected).map(([reason, count]) => [`rejected_${reason}`, count])),
+        // Counts only: shows whether bullets reached Gemini as separate fields.
+        fields: Object.keys(editableTargets(resume)).length,
+        jobs: resume.experience.length,
+        bullets: resume.experience.reduce((sum, entry) => sum + entry.bullets.length, 0),
         ...aiReview.reply,
       });
       // An empty list (Gemini proposed nothing safe) falls through to local suggestions; accepted:0 above counts how often.

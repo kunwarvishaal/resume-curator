@@ -75,10 +75,10 @@ no database, and one secret (`GEMINI_API_KEY`) used only on the server.
 ## Process
 | Item | Status | Where / notes |
 | --- | --- | --- |
-| Automated testing | Done | `tests/` — 118 Vitest tests (incl. `career-data.test.ts`, `curate-fallback.test.ts` with faked Gemini replies). |
+| Automated testing | Done | `tests/` — 119 Vitest tests (incl. `career-data.test.ts`, `curate-fallback.test.ts` with faked Gemini replies). |
 | Unit vs integration vs end-to-end tests | Partial | Unit tests only. To do: one Playwright end-to-end test (login → curate). |
 | Load testing | N/A | Personal tool; rate limits cap load. |
-| Debugging | Done | Structured logs give the reason for every fallback; `curate.ai_ok` with `accepted:0` counts replies that fell back because Gemini kept no safe edits; `finishReason` and token counts (never text) show why Gemini stopped. |
+| Debugging | Done | Structured logs give the reason for every fallback; `curate.ai_ok` with `accepted:0` counts replies that fell back because Gemini kept no safe edits; `finishReason` and token counts (never text) show why Gemini stopped; `fields`/`jobs`/`bullets` counts and `rejected_<reason>` codes show what Gemini got and why edits were dropped. |
 | Code review | Partial | CI checks every push; use PRs so changes get reviewed before merging. |
 | Branching strategies | To do | Commits go straight to `main`. Use short-lived feature branches + PRs. |
 | Semantic versioning | N/A | An app, not a library; `package.json` 1.0.0. |
