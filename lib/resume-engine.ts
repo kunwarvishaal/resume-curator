@@ -211,6 +211,7 @@ const SECTION_ALIASES: Record<string, string> = {
   awards: "awards",
   achievement: "awards",
   achievements: "awards",
+  "key achievements": "awards",
   publication: "publications",
   publications: "publications",
   research: "publications",
@@ -362,13 +363,13 @@ const STOP_WORDS = new Set([
   "your",
 ]);
 
-const ROLE_WORDS = /\b(manager|management|engineer|developer|designer|analyst|architect|consultant|director|specialist|lead|leader|officer|president|founder|intern|administrator|scientist|researcher|coordinator|executive|associate|product|marketing|sales|operations|finance|accountant|recruiter|writer|editor)\b/i;
+const ROLE_WORDS = /\b(cadet|captain|manager|management|engineer|developer|designer|analyst|architect|consultant|director|specialist|lead|leader|officer|president|founder|intern|administrator|scientist|researcher|coordinator|executive|associate|product|marketing|sales|operations|finance|accountant|recruiter|writer|editor)\b/i;
 const SCHOOL_WORDS = /\b(university|college|institute|school|academy|polytechnic)\b/i;
 const DEGREE_WORDS = /\b(bachelor|master|mba|bba|b\.?(?:e|tech|sc|a)\.?|m\.?(?:e|tech|sc|a)\.?|ph\.?d|doctor|diploma|degree|engineering|science|arts|commerce)\b/i;
 const COMPANY_WORDS = /\b(inc\.?|llc|ltd\.?|limited|corp\.?|corporation|company|technologies|systems|solutions|consulting|group|labs?)\b/i;
 const LOCATION_WORDS = /\b(remote|hybrid|onsite|india|usa|united states|uk|united kingdom|canada|australia|singapore|germany|france|spain|italy|uae)\b/i;
 const PERIOD_PATTERN = /\b(?:(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+)?(?:19|20)\d{2}\b(?:\s*(?:-|–|—|to)\s*(?:(?:(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+)?(?:19|20)\d{2}|present|current|now))?/i;
-const BULLET_PATTERN = /^\s*(?:[-*•●▪◦‣⁃]|\d+[.)])\s+/;
+const BULLET_PATTERN = /^\s*(?:[-*•●▪◦‣⁃–—]|\d+[.)])\s+/;
 
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
@@ -505,6 +506,22 @@ function likelyLocation(value: string): boolean {
   return value.includes(",") && !ROLE_WORDS.test(value) && !COMPANY_WORDS.test(value);
 }
 
+/** "General Manager Bengaluru, India" -> ["General Manager", "Bengaluru, India"]; null when it is not that shape. */
+function splitRoleLocation(part: string): [string, string] | null {
+  const words = part.split(" ");
+  for (const cityWords of [1, 2]) {
+    const commaAt = words.findIndex((word) => word.endsWith(","));
+    const placeStart = commaAt >= 0 ? commaAt - cityWords + 1 : words.length - 1;
+    if (placeStart < 1 || (commaAt < 0 && cityWords > 1)) continue;
+    const role = words.slice(0, placeStart).join(" ");
+    const place = words.slice(placeStart).join(" ");
+    if (!/^\p{Lu}/u.test(place) || COMPANY_WORDS.test(role)) continue;
+    const roleEndsWell = ROLE_WORDS.test(words[placeStart - 1]);
+    if (roleEndsWell && (commaAt >= 0 || LOCATION_WORDS.test(place))) return [role, place];
+  }
+  return null;
+}
+
 function parseExperienceHeader(headers: string[], index: number): ExperienceEntry {
   const periodSource = headers.find((line) => PERIOD_PATTERN.test(line)) ?? "";
   const period = extractPeriod(periodSource);
@@ -520,6 +537,11 @@ function parseExperienceHeader(headers: string[], index: number): ExperienceEntr
   let location = "";
 
   for (const part of flattened) {
+    const split = !role && !location ? splitRoleLocation(part) : null;
+    if (split) {
+      [role, location] = split;
+      continue;
+    }
     if (!location && likelyLocation(part)) {
       location = part;
       continue;
@@ -551,6 +573,21 @@ function parseExperienceHeader(headers: string[], index: number): ExperienceEntr
   };
 }
 
+/** PDFs wrap long bullets onto a second line with no marker; that line belongs to the bullet above, not a new job. */
+function isWrappedBulletLine(previous: string, line: string): boolean {
+  if (PERIOD_PATTERN.test(line)) return false;
+  return /^\p{Ll}/u.test(line) || /[-,]$/.test(previous) || /\b(?:and|or|of|the|to|for|with|in)$/i.test(previous);
+}
+
+function joinWrappedLine(previous: string, line: string): string {
+  // "com-" + "pliance" is a word split by the PDF; "AI-" + "powered" keeps its hyphen.
+  // shortcut: guesses by fragment length (<= 3 lowercase letters = split word), so "pre-" + "built" joins; fine for resumes.
+  const split = /(?:^|\s)(\p{Ll}{1,3})-$/u.exec(previous);
+  if (split) return `${previous.slice(0, -1)}${line}`;
+  if (previous.endsWith("-")) return `${previous}${line}`;
+  return `${previous} ${line}`;
+}
+
 function parseExperience(lines: string[]): ExperienceEntry[] {
   const groups: Array<{ headers: string[]; bullets: string[] }> = [];
   let current = { headers: [] as string[], bullets: [] as string[] };
@@ -560,18 +597,31 @@ function parseExperience(lines: string[]): ExperienceEntry[] {
     current = { headers: [], bullets: [] };
   };
 
-  for (const rawLine of lines) {
-    const line = compactWhitespace(rawLine);
-    if (!line) continue;
-    if (BULLET_PATTERN.test(line)) {
+  const cleaned = lines.map(compactWhitespace).filter(Boolean);
+  cleaned.forEach((line, index) => {
+    const next = cleaned[index + 1] ?? "";
+    // A short "• General Manager, City" line followed by "Company  May 2026 – Present" is a job title, not a bullet.
+    const isTitleLine =
+      BULLET_PATTERN.test(line) &&
+      !BULLET_PATTERN.test(next) &&
+      PERIOD_PATTERN.test(next) &&
+      line.split(/\s+/).length <= 10;
+    if (BULLET_PATTERN.test(line) && !isTitleLine) {
       current.bullets.push(line.replace(BULLET_PATTERN, "").trim());
-      continue;
+      return;
+    }
+    const plain = isTitleLine ? line.replace(BULLET_PATTERN, "").trim() : line;
+
+    const last = current.bullets.length - 1;
+    if (last >= 0 && !isTitleLine && isWrappedBulletLine(current.bullets[last], plain)) {
+      current.bullets[last] = joinWrappedLine(current.bullets[last], plain);
+      return;
     }
 
     if (current.bullets.length) pushCurrent();
     else if (current.headers.some((header) => PERIOD_PATTERN.test(header))) pushCurrent();
-    current.headers.push(line);
-  }
+    current.headers.push(plain);
+  });
   pushCurrent();
 
   return groups
@@ -638,13 +688,20 @@ function splitSkills(lines: string[]): string[] {
 
 function parseAdditionalSections(sections: Record<string, string[]>): AdditionalSection[] {
   return Object.entries(ADDITIONAL_SECTION_TITLES).flatMap(([section, title], index) => {
-    const items = uniqueStrings(
-      (sections[section] ?? [])
-        .map((line) => compactWhitespace(line.replace(BULLET_PATTERN, "")))
-        .filter(Boolean),
-    );
-    if (!items.length) return [];
-    return [{ id: stableId("section", section, index), title, items }];
+    const items: string[] = [];
+    for (const raw of sections[section] ?? []) {
+      const line = compactWhitespace(raw);
+      if (!line) continue;
+      const last = items.length - 1;
+      if (!BULLET_PATTERN.test(line) && last >= 0 && isWrappedBulletLine(items[last], line)) {
+        items[last] = joinWrappedLine(items[last], line);
+      } else {
+        items.push(line.replace(BULLET_PATTERN, "").trim());
+      }
+    }
+    const unique = uniqueStrings(items);
+    if (!unique.length) return [];
+    return [{ id: stableId("section", section, index), title, items: unique }];
   });
 }
 
