@@ -23,3 +23,19 @@ export function extractChatText(payload: unknown): string | null {
   const content = (choices[0] as { message?: { content?: unknown } } | null)?.message?.content;
   return typeof content === "string" && content.length > 0 ? content : null;
 }
+
+/** Why Gemini stopped and how many tokens it used. Numbers and short codes only, never reply text, so it is safe to log. */
+export function describeChatReply(payload: unknown): { finishReason?: string; outputTokens?: number; reasoningTokens?: number } {
+  const record = (payload ?? {}) as {
+    choices?: { finish_reason?: unknown }[];
+    usage?: { completion_tokens?: unknown; completion_tokens_details?: { reasoning_tokens?: unknown } };
+  };
+  const finish = record.choices?.[0]?.finish_reason;
+  const output = record.usage?.completion_tokens;
+  const reasoning = record.usage?.completion_tokens_details?.reasoning_tokens;
+  return {
+    finishReason: typeof finish === "string" ? finish.slice(0, 40) : undefined,
+    outputTokens: typeof output === "number" ? output : undefined,
+    reasoningTokens: typeof reasoning === "number" ? reasoning : undefined,
+  };
+}

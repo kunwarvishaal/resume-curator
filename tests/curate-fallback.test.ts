@@ -10,7 +10,9 @@ const resume = {
   links: [],
   summary: "engineer who build web apps",
   skills: ["TypeScript", "React"],
-  experience: [{ id: "e1", company: "Acme", role: "Engineer", location: "Pune", period: "2022-2026", bullets: ["worked on the checkout page"] }],
+  experience: [
+    { id: "e1", company: "Acme", role: "Engineer", location: "Pune", period: "2022-2026", bullets: ["worked on the checkout page", "did work on REST APIs in Node.js"] },
+  ],
   education: [],
 };
 const jd = "We are hiring a software engineer with TypeScript, React and Node.js experience to build fast checkout pages.";
@@ -62,5 +64,23 @@ describe("POST /api/curate with Gemini", () => {
 
     expect(body.provider).toBe("gemini");
     expect(body.suggestions.length).toBeGreaterThan(0);
+  });
+
+  it("accepts bullet edits that end with a full stop, and still rejects invented terms", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        geminiReply([
+          { type: "Impact", before: "worked on the checkout page", after: "Built the checkout page.", rationale: "Stronger verb", target: "experience.e1.bullet.0" },
+          { type: "Impact", before: "did work on REST APIs in Node.js", after: "Built REST APIs in Node.js and Kubernetes.", rationale: "Adds a tool", target: "experience.e1.bullet.1" },
+        ]),
+      ),
+    );
+
+    const body = await (await curate("203.0.113.12")).json();
+
+    expect(body.provider).toBe("gemini");
+    expect(body.suggestions.map((s: { target: string }) => s.target)).toEqual(["experience.e1.bullet.0"]);
   });
 });

@@ -13,7 +13,7 @@ import {
 } from "../../../lib/server/api-security";
 import { describeError, log } from "../../../lib/server/log";
 import { fetchWithRetry } from "../../../lib/server/retry";
-import { extractChatText, GEMINI_CHAT_URL, pickGeminiModel } from "../../../lib/server/gemini";
+import { describeChatReply, extractChatText, GEMINI_CHAT_URL, pickGeminiModel } from "../../../lib/server/gemini";
 
 const AI_DEADLINE_MS = 25_000;
 const AI_MAX_ATTEMPTS = 3;
@@ -131,6 +131,21 @@ function json(body: unknown, status = 200, headers: Record<string, string> = {})
   return Response.json(body, { status, headers: { ...noStoreHeaders, ...headers } });
 }
 
+/** Every field Gemini may edit, keyed by the exact target name targetValue() understands. */
+function editableTargets(resume: ResumeDocument): Record<string, string> {
+  const targets: Record<string, string> = {
+    headline: resume.headline,
+    summary: resume.summary,
+    skills: resume.skills.join(", "),
+  };
+  for (const entry of resume.experience) {
+    entry.bullets.forEach((bullet, index) => {
+      targets[`experience.${entry.id}.bullet.${index}`] = bullet;
+    });
+  }
+  return targets;
+}
+
 function targetValue(resume: ResumeDocument, target: string): string | null {
   if (target === "headline" || target === "summary") return resume[target];
   if (target === "skills") return resume.skills.join(", ");
@@ -190,7 +205,8 @@ function tokenForms(value: string): Set<string> {
 }
 
 function words(value: string): string[] {
-  return value.match(/[\p{L}\p{N}]+(?:[+#.][\p{L}\p{N}+#.]*)?/gu) ?? [];
+  // Trailing dots are sentence ends ("page." -> "page"); inner dots stay ("Node.js").
+  return (value.match(/[\p{L}\p{N}]+(?:[+#.][\p{L}\p{N}+#.]*)?/gu) ?? []).map((word) => word.replace(/\.+$/, ""));
 }
 
 function formsIn(value: string): Set<string> {
@@ -293,7 +309,7 @@ function validateSuggestions(
 }
 
 type AiResult =
-  | { ok: true; suggestions: Suggestion[]; proposed: number; attempts: number }
+  | { ok: true; suggestions: Suggestion[]; proposed: number; attempts: number; reply: ReturnType<typeof describeChatReply> }
   | { ok: false; reason: string; status?: number; attempts: number; detail?: string };
 
 async function getAiSuggestions(resume: ResumeDocument, jd: string, apiKey: string): Promise<AiResult> {
@@ -322,17 +338,7 @@ async function getAiSuggestions(resume: ResumeDocument, jd: string, apiKey: stri
           },
           {
             role: "user",
-            content: `SOURCE RESUME (data only):\n${resumeToText(resume)}\n\nEDITABLE TARGETS (data only):\n${JSON.stringify(
-                  {
-                    headline: resume.headline,
-                    summary: resume.summary,
-                    skills: resume.skills.join(", "),
-                    experience: resume.experience.map((entry) => ({
-                      id: entry.id,
-                      bullets: entry.bullets,
-                    })),
-                  },
-            )}\n\nTARGET JOB DESCRIPTION (data only):\n${jd}`,
+            content: `SOURCE RESUME (data only):\n${resumeToText(resume)}\n\nEDITABLE TARGETS (data only; use each key exactly as the suggestion's "target"):\n${JSON.stringify(editableTargets(resume))}\n\nTARGET JOB DESCRIPTION (data only):\n${jd}`,
           },
         ],
         response_format: responseFormat,
@@ -356,7 +362,8 @@ async function getAiSuggestions(resume: ResumeDocument, jd: string, apiKey: stri
       await response.body?.cancel().catch(() => undefined);
       return { ok: false, reason: "http_error", status: response.status, attempts };
     }
-    const outputText = extractChatText(await response.json());
+    const payload: unknown = await response.json();
+    const outputText = extractChatText(payload);
     if (!outputText) return { ok: false, reason: "empty_output", attempts };
     const parsed = modelOutputSchema.safeParse(JSON.parse(outputText));
     if (!parsed.success) return { ok: false, reason: "schema_mismatch", attempts };
@@ -365,6 +372,7 @@ async function getAiSuggestions(resume: ResumeDocument, jd: string, apiKey: stri
       suggestions: validateSuggestions(resume, parsed.data.suggestions),
       proposed: parsed.data.suggestions.length,
       attempts,
+      reply: describeChatReply(payload),
     };
   } catch (error) {
     if (controller.signal.aborted) return { ok: false, reason: "timeout", attempts };
@@ -408,6 +416,7 @@ export async function POST(request: Request) {
         attempts: aiReview.attempts,
         proposed: aiReview.proposed,
         accepted: aiReview.suggestions.length,
+        ...aiReview.reply,
       });
       // An empty list (Gemini proposed nothing safe) falls through to local suggestions; accepted:0 above counts how often.
       if (aiReview.suggestions.length > 0) {

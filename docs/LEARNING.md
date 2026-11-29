@@ -6,6 +6,34 @@ covers, see `docs/CHECKLIST.md`) and **how** it works.
 
 ---
 
+## Lesson 11 — Two hidden reasons every AI edit was thrown away (29 Nov 2026)
+
+**Checklist:** Debugging, Automated testing. **Files:** `app/api/curate/route.ts`,
+`lib/server/gemini.ts`, `tests/curate-fallback.test.ts`.
+
+**How we found it:** live logs said Gemini proposed 0 edits. A local test call with a made-up
+resume showed the truth: Gemini proposed 5 good edits and the safety check kept 1.
+
+**Bug 1, wrong names.** The app names each bullet like `experience.e1.bullet.0`, but the prompt
+sent bullets as a list and never said that. Gemini wrote `e1`, which matches nothing, so every
+bullet edit was dropped. **`editableTargets(resume)`** now sends a flat list where each key is the
+exact name to use, for example `{"experience.e1.bullet.0": "worked on the checkout page"}`.
+
+**Bug 2, full stops.** The fact check splits an edit into words and rejects any word not found in
+your resume. `words()` kept the full stop, so "page." was a new, unknown word. It now strips dots
+at the end of a word, but keeps inner dots, so "Node.js" stays one word.
+
+**`describeChatReply(payload)`** adds to the log *why* Gemini stopped (`finishReason`, for example
+`stop` or `length`) and how many tokens it wrote. Only numbers and short codes, never the text.
+
+**Result:** the same test resume went from 0 kept edits to 3. The other 3 were rightly blocked
+(they changed "4" to "four", or added words like "Assisted" that are not in the resume).
+
+**Lesson:** "the AI returned nothing" can mean "my code threw it away". Look at the raw reply
+before blaming the model.
+
+---
+
 ## Lesson 10 — Never show an empty answer (29 Nov 2026)
 
 **Checklist:** Debugging, Automated testing. **Files:** `app/api/curate/route.ts`,
