@@ -1,12 +1,13 @@
 /**
  * Gemini API settings, pinned to the free tier (₹0 rule).
  * Free-tier models checked on https://ai.google.dev/gemini-api/docs/pricing (29 Nov 2026).
+ * 2.5 models are deprecated and return 404 for new projects (docs/deprecations), so they are not listed.
  * The free tier only stays free while the Google project has NO billing account linked.
  */
 export const GEMINI_CHAT_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
 
-export const FREE_TIER_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"] as const;
-export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+export const FREE_TIER_MODELS = ["gemini-3.5-flash-lite"] as const;
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 
 /** Uses GEMINI_MODEL only if it is a free-tier model; anything else falls back to the default. */
 export function pickGeminiModel(requested: string | undefined): string {

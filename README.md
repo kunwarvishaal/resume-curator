@@ -32,7 +32,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | Variable | Required | Description |
 | --- | --- | --- |
 | `GEMINI_API_KEY` | Recommended | Server-side Gemini key (free tier, project with no billing linked) for AI fix suggestions |
-| `GEMINI_MODEL` | Optional | `gemini-2.5-flash` (default) or `gemini-2.5-flash-lite`; other values are ignored so the app stays ₹0 |
+| `GEMINI_MODEL` | Optional | Only `gemini-3.5-flash-lite` (the default) is allowed; other values are ignored so the app stays ₹0 |
 | `APP_PASSWORD` | Required in production | Gates the whole app behind a shared password |
 | `SESSION_SECRET` | Optional | Extra signing key for session cookies; change it to sign everyone out |
 | `ALLOW_OPEN_ACCESS` | Optional | Set to `true` only to run a production deployment with no login |
