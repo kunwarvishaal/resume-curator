@@ -311,8 +311,8 @@ async function getAiSuggestions(resume: ResumeDocument, jd: string, apiKey: stri
       },
       body: JSON.stringify({
         model: pickGeminiModel(process.env.GEMINI_MODEL),
-        // No thinking: keeps 2.5 Flash fast enough for the 25 s deadline.
-        reasoning_effort: "none",
+        // Gemini 3 models can't turn thinking off; "low" keeps replies inside the 25 s deadline.
+        reasoning_effort: "low",
         max_tokens: 2_400,
         messages: [
           {

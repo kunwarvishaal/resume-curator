@@ -9,8 +9,9 @@ describe("free-tier pin (₹0 rule)", () => {
 
   it("refuses paid or unknown models from GEMINI_MODEL", () => {
     expect(pickGeminiModel("gemini-2.5-pro")).toBe(DEFAULT_GEMINI_MODEL);
+    expect(pickGeminiModel("gemini-3.8-flash")).toBe(DEFAULT_GEMINI_MODEL);
     expect(pickGeminiModel("gpt-4.1")).toBe(DEFAULT_GEMINI_MODEL);
-    expect(pickGeminiModel(" gemini-2.5-flash-lite ")).toBe("gemini-2.5-flash-lite");
+    expect(pickGeminiModel(" gemini-3.5-flash-lite ")).toBe("gemini-3.5-flash-lite");
   });
 
   it("calls Google's Gemini endpoint over HTTPS, not OpenAI", () => {

@@ -16,10 +16,10 @@ tier (checked on its pricing page, 29 Nov 2026), so the same feature now costs �
 
 **`pickGeminiModel(requested)`** decides which model to use.
 1. It reads `GEMINI_MODEL` from the environment.
-2. If that name is on the free list (`gemini-2.5-flash`, `gemini-2.5-flash-lite`), it uses it.
-3. Anything else, such as a paid "pro" model or a typo, quietly falls back to `gemini-2.5-flash`.
+2. If that name is on the free list (`gemini-3.5-flash-lite`), it uses it.
+3. Anything else, such as a paid "pro" model or a typo, quietly falls back to `gemini-3.5-flash-lite`.
 
-Example: `pickGeminiModel("gemini-2.5-pro")` → `"gemini-2.5-flash"`. A wrong setting can't
+Example: `pickGeminiModel("gemini-2.5-pro")` → `"gemini-3.5-flash-lite"`. A wrong setting can't
 cost money. The test in `tests/gemini.test.ts` fails if someone puts a paid model on the list.
 
 **`extractChatText(payload)`** gets the answer out of Gemini's reply.
@@ -29,7 +29,12 @@ the reply is empty or the wrong shape, so the route falls back to local analysis
 
 **What changed in the route:** same prompt and safety rules, new address
 (`generativelanguage.googleapis.com`), the key now comes from `GEMINI_API_KEY`, and
-`reasoning_effort: "none"` switches off the model's "thinking" step so it answers inside 25 s.
+`reasoning_effort: "low"` keeps the model's "thinking" step short so it answers inside 25 s.
+
+**Fix after going live (same day):** the first version used `gemini-2.5-flash`. Live logs showed
+`curate.ai_failed` with status 404 ("not found"): Google has deprecated 2.5 models and new projects
+can no longer call them. Lesson: a model being on the pricing page does not mean your key can use it;
+check the deprecations page too, and read the logs after every deploy.
 
 **The real ₹0 guarantee is not in code:** make the key in a Google project with **no billing
 account linked**. Then going over the free daily limit gets a 429 ("too many requests") error,
