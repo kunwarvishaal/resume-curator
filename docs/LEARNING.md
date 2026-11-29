@@ -6,6 +6,40 @@ covers, see `docs/CHECKLIST.md`) and **how** it works.
 
 ---
 
+## Lesson 9 — Swapping a paid AI for a free one (29 Nov 2026)
+
+**Checklist:** Cost monitoring, Secrets management, Data privacy. **Files:** `lib/server/gemini.ts`,
+`app/api/curate/route.ts`, `tests/gemini.test.ts`.
+
+**Why:** the app used OpenAI's API, which bills every request. Google's Gemini API has a free
+tier (checked on its pricing page, 29 Nov 2026), so the same feature now costs ₹0.
+
+**`pickGeminiModel(requested)`** decides which model to use.
+1. It reads `GEMINI_MODEL` from the environment.
+2. If that name is on the free list (`gemini-2.5-flash`, `gemini-2.5-flash-lite`), it uses it.
+3. Anything else, such as a paid "pro" model or a typo, quietly falls back to `gemini-2.5-flash`.
+
+Example: `pickGeminiModel("gemini-2.5-pro")` → `"gemini-2.5-flash"`. A wrong setting can't
+cost money. The test in `tests/gemini.test.ts` fails if someone puts a paid model on the list.
+
+**`extractChatText(payload)`** gets the answer out of Gemini's reply.
+Gemini speaks the "OpenAI chat" format (*a shared shape for AI replies*), where the text sits at
+`choices[0].message.content`. The function walks to that spot and returns the text, or `null` if
+the reply is empty or the wrong shape, so the route falls back to local analysis.
+
+**What changed in the route:** same prompt and safety rules, new address
+(`generativelanguage.googleapis.com`), the key now comes from `GEMINI_API_KEY`, and
+`reasoning_effort: "none"` switches off the model's "thinking" step so it answers inside 25 s.
+
+**The real ₹0 guarantee is not in code:** make the key in a Google project with **no billing
+account linked**. Then going over the free daily limit gets a 429 ("too many requests") error,
+which the app already handles by using local analysis, instead of a bill.
+
+**Trade-off:** on the free tier Google may use what you send to improve its products. The README
+Privacy section says so.
+
+---
+
 ## Lesson 8 — A cover letter that never makes things up (29 Nov 2026)
 
 **Checklist:** Cover letter (truthfulness), Writing quality. **Files:** `lib/cover-letter.ts`,
