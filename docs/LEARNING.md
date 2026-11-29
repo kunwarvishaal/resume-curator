@@ -6,6 +6,38 @@ covers, see `docs/CHECKLIST.md`) and **how** it works.
 
 ---
 
+## Lesson 13 — Telling the AI what "allowed" looks like (29 Nov 2026)
+
+**Checklist:** Writing quality. **Files:** `app/api/curate/route.ts`.
+
+**Why:** on your real resume Gemini proposed only 1 edit out of 16 fields. The prompt opened with
+"You are a conservative resume editor" plus a long list of "never" rules, and the small free model
+read that as "change almost nothing". When it did try, most edits used a verb the fact check
+blocks (`rejected_new_word`).
+
+**What changed (prompt only, no safety rule loosened):**
+1. "conservative" became "careful".
+2. Gemini is asked to review every field and return 5 to 8 edits when wording can improve, and is
+   given examples of weak openers to fix ("responsible for", "played a key role", "was involved in").
+3. **`EDITORIAL_VERBS`** is the list of action verbs the fact check already accepts (build, lead,
+   manage...). The prompt now shows Gemini that list, so it stops proposing verbs that would be
+   thrown away. "spearhead" is left out because it reads as AI-written.
+
+**Result on a polished made-up resume, 3 runs each:**
+
+| Prompt | Proposed | Kept |
+|---|---|---|
+| Before | 4–5 | 1–3 |
+| After | 6 | 5 |
+
+Example: "Responsible for leading a cross-functional team…" → "Led a cross-functional team…".
+
+**Watch out:** a stronger verb can overstate your role ("Was involved in the rollout" →
+"Executed the rollout"). The app only checks that no new facts appear; whether a verb is fair is
+your call when you accept an edit.
+
+---
+
 ## Lesson 12 — Logging *why* an edit was rejected (29 Nov 2026)
 
 **Checklist:** Debugging, Data privacy. **Files:** `app/api/curate/route.ts`,
