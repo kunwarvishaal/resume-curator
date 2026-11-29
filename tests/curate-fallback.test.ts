@@ -84,3 +84,30 @@ describe("POST /api/curate with Gemini", () => {
     expect(body.suggestions.map((s: { target: string }) => s.target)).toEqual(["experience.e1.bullet.0"]);
   });
 });
+
+describe("curate.ai_ok log", () => {
+  it("counts fields and rejection reasons without logging resume text", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        geminiReply([
+          { type: "Impact", before: "worked on the checkout page", after: "Built the checkout page.", rationale: "test", target: "e1" },
+          { type: "Impact", before: "worked on the checkout page", after: "Built the checkout page for 5 teams.", rationale: "test", target: "experience.e1.bullet.0" },
+          { type: "Impact", before: "did work on REST APIs in Node.js", after: "Built REST APIs in Node.js and Kubernetes.", rationale: "test", target: "experience.e1.bullet.1" },
+        ]),
+      ),
+    );
+    const lines: string[] = [];
+    vi.spyOn(console, "info").mockImplementation((line: string) => void lines.push(line));
+
+    await curate("203.0.113.13");
+
+    const okLine = lines.find((line) => line.includes("curate.ai_ok"));
+    expect(okLine).toBeDefined();
+    const entry = JSON.parse(okLine!);
+    expect(entry).toMatchObject({ proposed: 3, accepted: 0, fields: 5, jobs: 1, bullets: 2 });
+    expect(entry).toMatchObject({ rejected_not_found: 1, rejected_new_number: 1, rejected_new_word: 1 });
+    expect(okLine).not.toContain("checkout");
+  });
+});

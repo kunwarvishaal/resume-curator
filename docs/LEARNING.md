@@ -6,6 +6,39 @@ covers, see `docs/CHECKLIST.md`) and **how** it works.
 
 ---
 
+## Lesson 12 — Logging *why* an edit was rejected (29 Nov 2026)
+
+**Checklist:** Debugging, Data privacy. **Files:** `app/api/curate/route.ts`,
+`tests/curate-fallback.test.ts`.
+
+**Why:** on the real resume Gemini proposed one edit and it was rejected, but the log only said
+`accepted: 0`. We could not tell which rule blocked it, or whether the bullets even reached Gemini.
+
+**`rejectReason(resume, candidate, seen)`** runs the same checks as before, one at a time, and
+returns the first one that fails as a short code:
+
+| Code | Meaning |
+|---|---|
+| `not_found` | the target name points at no field |
+| `before_mismatch` | the "before" text is not an exact copy of the field |
+| `no_change` | the edit changes nothing |
+| `too_long` | the new text is far longer than the old |
+| `new_number` | a number appears that was not there before |
+| `new_word` | a word appears that is not in the resume |
+| `duplicate` | a second edit for the same field |
+
+**`validateSuggestions`** now returns the kept edits *and* a tally such as
+`{ new_word: 1, not_found: 2 }`. The log flattens it to `rejected_new_word: 1` because the logger
+only accepts plain values.
+
+**Field counts:** the log also records `fields` (how many fields Gemini could edit), `jobs` and
+`bullets`. Example: `fields: 3, bullets: 0` means the PDF reader found no bullet points.
+
+**Privacy:** only counts and codes are logged. The test checks that no resume words appear in
+the log line.
+
+---
+
 ## Lesson 11 — Two hidden reasons every AI edit was thrown away (29 Nov 2026)
 
 **Checklist:** Debugging, Automated testing. **Files:** `app/api/curate/route.ts`,
